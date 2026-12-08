@@ -1,91 +1,122 @@
-# Saffri — invoice in any currency, get paid in crypto
+# Saffri
 
-**Build with CMC: API Hackathon · Track: Markets and Trading Tools**
+**Create invoices in your currency. Let clients pay in crypto at a live rate.**
 
-Freelancers and small exporters paid in crypto hit two quiet problems:
+Saffri helps freelancers and small businesses invoice internationally without leaving clients to guess the crypto conversion. Create an invoice in one of 90+ fiat currencies, share a payment link, and let your client choose from supported cryptocurrencies. When you get paid, record the payment and see what it was worth in your invoice currency.
 
-1. **The client guesses the conversion.** "$1,500 in USDT" becomes a back-and-forth, and someone is always a bit short.
-2. **Nobody knows what the payment was really worth.** Crypto lands days later at a different rate, so the freelancer can't tell what they actually earned in their own money.
+> Crypto invoices, live CoinMarketCap pricing, and a clear record of what you earned.
 
-Saffri fixes both with CoinMarketCap data:
+## Screenshots
 
-- **Invoice in any of 90+ fiat currencies** (from CMC's `/v1/fiat/map`).
-- **Payment-window risk: which coin protects you?** 30 days of CMC daily prices, in the invoice currency, show how much each coin typically moves (and the worst move) over the days until the invoice is due. Drag the slider from 1 to 30 days; the ranking, value range and "could move ₹X on this invoice" update instantly. Stablecoins also show their worst depeg in 30 days. One click to accept a coin from the ranking.
-- **A signed payment link.** The client sees exactly how much USDT, USDC, BTC, ETH, SOL or BNB covers the total at the live CMC rate, rounded up, **locked for 15 minutes**, with a QR code and network warning.
-- **Stablecoin peg check** before the client pays (warns if USDT/USDC is more than 0.5% off $1).
-- **What you really earned.** Record what arrived and when; Saffri values it at that minute's price with CMC historical conversion and shows the gain or loss from rate moves, per currency, with CSV export.
-- **Tamper-proof links.** The invoice lives inside the link, HMAC-signed on the server. Edit the amount or wallet and the page shows **Altered — do not pay** and hides the payment details.
-- **No database, no accounts, never holds funds.** Payments go straight to the freelancer's wallet.
+| Create an invoice | Share a payment link |
+|:---:|:---:|
+| ![Saffri invoice creation screen](docs/screenshots/create-invoice.png) | ![Saffri payment link screen](docs/screenshots/payment-link.png) |
 
-## CoinMarketCap API endpoints used
+<p align="center">
+  <img src="docs/screenshots/client-payment.png" alt="Saffri client payment screen with crypto amounts and QR code" width="800">
+</p>
 
-| Endpoint | Used for | File |
-|---|---|---|
-| `GET /v2/cryptocurrency/quotes/latest` | Live price of 6 coins in the invoice currency (one batched call), plus USD peg check for stablecoins | `api/rates.js` |
-| `GET /v2/cryptocurrency/quotes/historical` | 30 days of daily prices for all 6 coins in the invoice currency (one batched call, cached 1h) + USD history for stablecoins → typical move, worst move and worst depeg over the payment window | `api/risk.js` |
-| `GET /v2/tools/price-conversion` | With `time`: value of the coins received at the minute they arrived. Without: value now | `api/settle.js` |
-| `GET /v1/fiat/map` | Every fiat currency CMC can price in, for the currency picker | `api/fiat.js` |
+## What you can do
 
-### Visible evidence of real API calls
-Every API response includes an `evidence` array with the endpoint, parameters, HTTP status and CMC's own `status` block (`timestamp`, `error_code`, `credit_count`, `elapsed`). The UI shows it in two places:
-- a **"Live from CoinMarketCap · Show call"** chip under every number that came from the API, and
-- the **API calls** drawer (bottom-right on every page) listing every call in the session.
+- **Invoice in 90+ fiat currencies.** Choose the currency your client expects, with the currency list supplied by CoinMarketCap.
+- **Quote crypto at a live rate.** Give clients the exact amount of USDT, USDC, BTC, ETH, SOL, or BNB to send.
+- **Share a payment page.** Send a signed invoice link with a QR code, payment address, and network guidance. The quoted amount is locked for 15 minutes.
+- **Review payment-window risk.** Compare historical price movement over a selected payment window to help decide which supported coin to accept.
+- **Check stablecoin pegs.** See a peg check for USDT and USDC on the payment page.
+- **Record what arrived.** Save the amount and receipt time, then compare its value at receipt with its value now. Export records as CSV.
+- **Detect invoice edits.** Payment links are signed on the server. If invoice details are changed, the page flags the link as altered.
+- **See the data behind the quote.** Inspect CoinMarketCap request details and response status in the app.
 
-> Add a screenshot of the drawer and one raw response here before submitting.
+## How it works
+
+1. Add your business and client details, invoice items, due date, and fiat currency.
+2. Add the wallet address for the crypto you are willing to receive.
+3. Create and share the signed payment link with your client.
+4. The client chooses a supported coin and follows the amount, address, and network instructions.
+5. Record the payment in your dashboard when it arrives.
+
+Saffri does **not** process, custody, or move funds. Clients send crypto directly to the wallet address shown on the invoice.
 
 ## Run locally
 
+**Requirements:** Node.js 18 or newer and npm.
+
 ```bash
-npm install
-cp .env.example .env      # add your CMC_API_KEY and an INVOICE_SECRET
-npm run dev               # http://localhost:5173 — the /api routes run inside Vite
+npm ci
+cp .env.example .env
+npm run dev
 ```
 
-No key yet? Set `CMC_MOCK=1` in `.env` to use realistic offline data (labelled MOCK in the call log). Turn it off before recording the demo.
+Open the local URL printed by Vite (usually `http://localhost:5173`). Add your CoinMarketCap API key and a long random invoice secret to `.env` to use live API data:
+
+```dotenv
+CMC_API_KEY=your_coinmarketcap_api_key
+INVOICE_SECRET=your_long_random_secret
+CMC_MOCK=0
+```
+
+For local development without an API key, set `CMC_MOCK=1` to use the included offline mock data. Mock responses are labelled in the app.
+
+Generate a signing secret with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Keep `.env` private and never commit API keys or signing secrets. Changing `INVOICE_SECRET` invalidates payment links that were signed with the previous secret.
 
 ## Deploy to Vercel
 
-1. Push this folder to a **public** GitHub repo (the `.gitignore` already keeps `.env` out — never commit your key).
-2. In Vercel: **Add New → Project → Import** the repo. Framework preset: **Vite** (auto-detected).
-3. **Settings → Environment Variables**, add:
-   - `CMC_API_KEY` — your CoinMarketCap key
-   - `INVOICE_SECRET` — a long random string: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
-4. Deploy. The `api/*.js` files become serverless functions; `vercel.json` sends every other path to the React app.
+This repository is configured as a Vite app at its **repository root**.
 
-Changing `INVOICE_SECRET` later invalidates links already shared.
+1. Import the repository into Vercel. Use the **Vite** framework preset (or let Vercel detect it).
+2. Set the project **Root Directory** to `.` or leave it at the repository root.
+3. Add these environment variables in **Project Settings → Environment Variables**:
+   - `CMC_API_KEY` — your CoinMarketCap API key.
+   - `INVOICE_SECRET` — a long, random signing secret.
+4. Deploy. The build command is `npm run build`, and the output directory is `dist`.
+
+The `api/` handlers are deployed as Vercel serverless functions. The Vite development server also runs these handlers locally.
+
+## CoinMarketCap API
+
+| Endpoint | Used for |
+|---|---|
+| `/v1/fiat/map` | Fiat currency options |
+| `/v2/cryptocurrency/quotes/latest` | Live quotes and stablecoin peg checks |
+| `/v2/cryptocurrency/quotes/historical` | Historical prices for the payment-window risk view |
+| `/v2/tools/price-conversion` | Valuation at the recorded receipt time and at the current rate |
+
+API responses include request evidence and CoinMarketCap status details, which are visible in the app. Requests are cached to reduce repeat calls; the cache duration varies by endpoint.
+
+## Built with
+
+- React 18
+- Vite 5
+- React Router
+- CoinMarketCap API
+- Vercel serverless functions
 
 ## Project structure
 
-```
-api/
-  rates.js        live rates + peg check        → /v2/cryptocurrency/quotes/latest
-  risk.js         30-day history for risk panel  → /v2/cryptocurrency/quotes/historical
-  settle.js       value at receipt and now       → /v2/tools/price-conversion
-  fiat.js         currency list                  → /v1/fiat/map
-  sign.js         validate + sign an invoice link
-  verify.js       check a link wasn't edited
-  _lib/cmc.js     CMC client: key header, cache, evidence, errors
-  _lib/token.js   invoice validation + HMAC signing
-  _lib/mock.js    offline mock (CMC_MOCK=1 only)
+```text
+api/       CoinMarketCap-backed serverless handlers and shared utilities
 src/
-  pages/          Create, Pay, Dashboard, How
-  components/     RiskPanel, Ticker, InvoicePaper, Evidence, CurrencySelect, motion (count-up, tilt, sparkline, petals), ui
-  lib/            api client, risk math, formatting, local storage
+  pages/   Invoice creation, client payment, dashboard, and how-it-works views
+  components/
+  lib/     API client, formatting, risk calculations, and local storage
+public/    Static assets
+docs/
+  screenshots/
 ```
 
-## Credit use
-One batched `quotes/latest` call per currency per 20 seconds (cached), plus one extra call for the USD peg when the invoice isn't in USD. `fiat/map` is cached for 24 hours. The risk panel's history call (~186 data points ≈ 2 credits) is cached for an hour per currency. The live price ticker reuses the cached rates call. Recording a payment costs two `price-conversion` calls.
+## Important notes
 
-## What the API made possible / where it got in the way
-*(Required in the submission — edit with your own experience.)*
-
-- **Made possible:** `price-conversion` with a `time` parameter turns "what was this payment worth?" into one call, in any of CMC's fiat currencies. Batched `quotes/latest` keeps the pay page to one call.
-- **Got in the way:** <!-- e.g. only one `convert` per call on lower tiers, so the USD peg check needs a second request; intraday history depth depends on plan; v2 returns objects keyed by id but arrays when queried by symbol. -->
-
-## Notes
-- Saffri never holds or moves funds. It quotes amounts and records what the freelancer says arrived.
-- Market values are for record-keeping. Not financial or tax advice.
-- Invoices are stored in the payment link and in the creator's browser (`localStorage`). Export CSV to keep a copy.
+- Saffri provides quotes and record-keeping; it does not send, receive, or hold funds.
+- Always verify the asset, network, amount, and wallet address before sending crypto. Sending funds on the wrong network may result in loss.
+- Market prices and historical comparisons are informational, not financial or tax advice.
+- Invoice data is stored in the signed payment link and in the creator's browser. Keep your own records and export the dashboard CSV as needed.
 
 ## License
-MIT
+
+[MIT](LICENSE)
